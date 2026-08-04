@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Tailwind v4 gera as utilities a partir destes tokens:
+   bg-canvas, text-ink, text-muted, border-line, bg-brand-600, ... */
+@theme {
+  --color-brand-50: #eefbf3;
+  --color-brand-100: #d6f5e2;
+  --color-brand-200: #b0e9c9;
+  --color-brand-300: #7bd7a8;
+  --color-brand-400: #45bd84;
+  --color-brand-500: #1fa365;
+  --color-brand-600: #128251;
+  --color-brand-700: #106843;
+  --color-brand-800: #105337;
+  --color-brand-900: #0e442f;
+
+  --color-canvas: #f6f7f9;
+  --color-line: #e4e7ec;
+  --color-ink: #101828;
+  --color-muted: #667085;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  ::selection {
+    @apply bg-brand-100;
+  }
+}
+
+@utility card {
+  @apply rounded-xl border border-line bg-white shadow-xs;
+}
