@@ -107,6 +107,24 @@ docker compose logs -f worker
 Como toda a fila vive no Postgres, reiniciar os containers (ou a VPS) retoma os disparos exatamente
 de onde pararam. O worker também devolve para a fila o lote em andamento ao receber `SIGTERM`.
 
+### VPS que já tem um proxy (Coolify, Dokploy, Traefik)
+
+Se as portas 80/443 já estão ocupadas — o sintoma é `Bind for 0.0.0.0:80 failed: port is already
+allocated` ao subir o stack — **não** suba um segundo proxy. Use o override, que pendura a aplicação
+no Traefik existente e deixa o TLS por conta dele:
+
+```bash
+# confira o nome da rede do proxy (Coolify usa "coolify")
+docker inspect coolify-proxy --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+
+# ajuste PROXY_NETWORK no .env se for diferente, e suba sem o caddy
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d web worker
+```
+
+O override adiciona as labels do Traefik usando o `APP_DOMAIN` do `.env` e conecta o container
+`web` à rede do proxy. O serviço `caddy` continua definido no compose base, mas só sobe quando você
+o pede explicitamente.
+
 ---
 
 ## Papéis

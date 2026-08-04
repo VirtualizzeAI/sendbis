@@ -1,0 +1,41 @@
+# =============================================================================
+# Override para VPS que JA TEM um proxy Traefik nas portas 80/443
+# (Coolify, Dokploy, ou um Traefik proprio).
+#
+# Nesse cenario o servico caddy nao sobe — quem termina o TLS e o proxy
+# existente. Suba apenas web e worker:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d web worker
+#
+# Confira o nome da rede do seu proxy e ajuste PROXY_NETWORK no .env se
+# for diferente de "coolify":
+#
+#   docker inspect coolify-proxy --format '{{range $$k,$$v := .NetworkSettings.Networks}}{{$$k}} {{end}}'
+# =============================================================================
+services:
+  web:
+    networks:
+      - default
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${PROXY_NETWORK:-coolify}"
+      - "traefik.http.services.sendbis.loadbalancer.server.port=3000"
+
+      # HTTPS
+      - "traefik.http.routers.sendbis.rule=Host(`${APP_DOMAIN}`)"
+      - "traefik.http.routers.sendbis.entrypoints=https"
+      - "traefik.http.routers.sendbis.tls=true"
+      - "traefik.http.routers.sendbis.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sendbis.service=sendbis"
+
+      # HTTP -> HTTPS
+      - "traefik.http.routers.sendbis-http.rule=Host(`${APP_DOMAIN}`)"
+      - "traefik.http.routers.sendbis-http.entrypoints=http"
+      - "traefik.http.routers.sendbis-http.middlewares=sendbis-to-https"
+      - "traefik.http.middlewares.sendbis-to-https.redirectscheme.scheme=https"
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-coolify}
