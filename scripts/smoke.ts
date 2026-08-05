@@ -11,6 +11,7 @@ import ExcelJS from "exceljs";
 process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
 import { encrypt, decrypt, last4, verifyMetaSignature } from "@/lib/crypto";
+import { csvFileName, toCsv } from "@/lib/csv";
 import {
   buildRecipients,
   normalizePhone,
@@ -246,6 +247,41 @@ async function main() {
     } finally {
       globalThis.fetch = realFetch;
     }
+  }
+
+  // --- exportacao CSV -----------------------------------------------------------
+  {
+    const csv = toCsv(
+      ["Telefone", "Motivo", "Variavel 1"],
+      [
+        ["+5511999999999", "Numero nao esta no WhatsApp", "Joao"],
+        ["+5511988887777", 'Erro com "aspas", virgula e\nquebra', "Maria"],
+        ["=CMD()", "-2+3", "@SUM(A1)"],
+      ],
+    );
+
+    assert.ok(csv.startsWith("﻿"), "precisa do BOM para o Excel nao quebrar acentos");
+
+    const lines = csv.slice(1).split("\r\n");
+    assert.equal(lines[0], "Telefone,Motivo,Variavel 1");
+
+    // Telefone em E.164 comeca com "+": sem o apostrofo o Excel trata como formula.
+    assert.equal(lines[1], "'+5511999999999,Numero nao esta no WhatsApp,Joao");
+
+    // Aspas duplicadas, e o campo inteiro entre aspas por conter , e quebra de linha.
+    assert.ok(lines[2].includes('"Erro com ""aspas"", virgula e'));
+
+    // Todos os gatilhos de formula neutralizados.
+    assert.ok(csv.includes("'=CMD()"));
+    assert.ok(csv.includes("'-2+3"));
+    assert.ok(csv.includes("'@SUM(A1)"));
+
+    // Reimportar o CSV exportado tem que devolver o mesmo telefone.
+    assert.equal(normalizePhone("'+5511999999999", "BR").e164, "+5511999999999");
+
+    assert.equal(csvFileName("Campanha de Verão", "Não enviados"), "campanha-de-verao-nao-enviados.csv");
+    assert.equal(csvFileName("   "), "export.csv");
+    ok("CSV com BOM, escape e protecao contra injecao de formula");
   }
 
   console.log(`\n${checks.length} verificacoes passaram.`);

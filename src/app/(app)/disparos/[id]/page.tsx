@@ -2,19 +2,37 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { TemplatePreview } from "@/components/template-preview";
-import { Badge, Card, PageHeader, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { requireSession } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { BroadcastStatus, RecipientStatus, TemplateSnapshot } from "@/lib/types";
-import { formatDateTime, formatNumber } from "@/lib/utils";
+import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 
-import { BROADCAST_STATUS_LABEL, RECIPIENT_STATUS_LABEL, RECIPIENT_STATUS_TONE } from "../status";
+import {
+  BROADCAST_STATUS_LABEL,
+  RECIPIENT_FILTERS,
+  RECIPIENT_STATUS_LABEL,
+  RECIPIENT_STATUS_TONE,
+  parseRecipientFilter,
+} from "../status";
 import { BroadcastControls, LiveProgress } from "./live";
 
 export const metadata = { title: "Disparo · Send Bis" };
 
-export default async function BroadcastDetailPage({ params }: { params: Promise<{ id: string }> }) {
+const PAGE_SIZE = 100;
+
+export default async function BroadcastDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ status?: string; pagina?: string }>;
+}) {
   const { id } = await params;
+  const { status: statusParam, pagina } = await searchParams;
+  const filter = parseRecipientFilter(statusParam);
+  const page = Math.max(1, Number(pagina) || 1);
+
   const session = await requireSession();
   const supabase = await createClient();
 
@@ -33,23 +51,38 @@ export default async function BroadcastDetailPage({ params }: { params: Promise<
 
   if (!broadcast) notFound();
 
-  const { data: recipients } = await supabase
-    .from("broadcast_recipients")
-    .select("id, phone_e164, status, error_code, error_message, attempts, sent_at")
-    .eq("broadcast_id", id)
-    .order("id")
-    .limit(200);
+  // Os contadores ja sao mantidos por refresh_broadcast_counters, entao as
+  // abas nao precisam de nenhuma query extra.
+  const counts: Record<keyof typeof RECIPIENT_FILTERS, number> = {
+    todos: broadcast.total_recipients,
+    falhas: broadcast.failed_count,
+    enviados: broadcast.sent_count,
+    fila: Math.max(0, broadcast.total_recipients - broadcast.sent_count - broadcast.failed_count),
+  };
 
-  const { count: failedCount } = await supabase
+  const statuses = RECIPIENT_FILTERS[filter].statuses;
+  let query = supabase
     .from("broadcast_recipients")
-    .select("id", { count: "exact", head: true })
-    .eq("broadcast_id", id)
-    .eq("status", "failed");
+    .select("id, phone_e164, raw_phone, status, error_code, error_message, attempts, sent_at", {
+      count: "exact",
+    })
+    .eq("broadcast_id", id);
+
+  if (statuses) query = query.in("status", [...statuses]);
+
+  const { data: recipients, count } = await query
+    .order("id")
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+
+  const totalFiltered = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 
   const channel = [broadcast.whatsapp_channels].flat().find(Boolean);
   const template = [broadcast.templates].flat().find(Boolean);
   const author = [broadcast.profiles].flat().find(Boolean);
   const snapshot = broadcast.template_snapshot as TemplateSnapshot | null;
+
+  const filterHref = (next: string) => `/disparos/${id}?status=${next}`;
 
   return (
     <>
@@ -88,43 +121,118 @@ export default async function BroadcastDetailPage({ params }: { params: Promise<
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <Card>
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h2 className="text-base font-semibold text-ink">Destinatarios</h2>
-            <span className="text-xs text-muted">
-              Mostrando {(recipients ?? []).length} de {formatNumber(broadcast.total_recipients)}
-              {(failedCount ?? 0) > 0 ? ` · ${formatNumber(failedCount ?? 0)} com falha` : ""}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="flex flex-wrap gap-1">
+              {Object.entries(RECIPIENT_FILTERS).map(([key, config]) => {
+                const active = key === filter;
+                return (
+                  <Link
+                    key={key}
+                    href={filterHref(key)}
+                    className={cn(
+                      "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-brand-50 text-brand-800"
+                        : "text-muted hover:bg-canvas hover:text-ink",
+                    )}
+                  >
+                    {config.label}
+                    <span
+                      className={cn(
+                        "ml-1.5 tabular-nums",
+                        key === "falhas" && counts.falhas > 0 && !active ? "text-red-600" : "",
+                      )}
+                    >
+                      {formatNumber(counts[key as keyof typeof counts])}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {totalFiltered > 0 ? (
+              <Link href={`/disparos/${id}/exportar?status=${filter}`} prefetch={false}>
+                <Button size="sm" variant="secondary">
+                  Baixar CSV
+                </Button>
+              </Link>
+            ) : null}
           </div>
-          <Table>
-            <thead>
-              <tr>
-                <Th>Telefone</Th>
-                <Th>Status</Th>
-                <Th>Tentativas</Th>
-                <Th>Enviado em</Th>
-                <Th>Erro</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(recipients ?? []).map((recipient) => (
-                <tr key={recipient.id}>
-                  <Td className="font-medium tabular-nums">{recipient.phone_e164}</Td>
-                  <Td>
-                    <Badge tone={RECIPIENT_STATUS_TONE[recipient.status as RecipientStatus]}>
-                      {RECIPIENT_STATUS_LABEL[recipient.status as RecipientStatus]}
-                    </Badge>
-                  </Td>
-                  <Td className="text-muted">{recipient.attempts}</Td>
-                  <Td className="whitespace-nowrap text-muted">{formatDateTime(recipient.sent_at)}</Td>
-                  <Td className="max-w-xs text-xs text-red-600">
-                    {recipient.error_message
-                      ? `${recipient.error_code ? `[${recipient.error_code}] ` : ""}${recipient.error_message}`
-                      : "—"}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+
+          {totalFiltered === 0 ? (
+            <EmptyState
+              title={
+                filter === "falhas"
+                  ? "Nenhuma falha neste disparo"
+                  : "Nenhum destinatario nesta situacao"
+              }
+              description={
+                filter === "falhas"
+                  ? "Todas as mensagens foram aceitas pela Meta."
+                  : undefined
+              }
+            />
+          ) : (
+            <>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Telefone</Th>
+                    <Th>Na planilha</Th>
+                    <Th>Status</Th>
+                    <Th>Tentativas</Th>
+                    <Th>Enviado em</Th>
+                    <Th>Motivo</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(recipients ?? []).map((recipient) => (
+                    <tr key={recipient.id}>
+                      <Td className="font-medium tabular-nums">{recipient.phone_e164}</Td>
+                      <Td className="text-muted">{recipient.raw_phone ?? "—"}</Td>
+                      <Td>
+                        <Badge tone={RECIPIENT_STATUS_TONE[recipient.status as RecipientStatus]}>
+                          {RECIPIENT_STATUS_LABEL[recipient.status as RecipientStatus]}
+                        </Badge>
+                      </Td>
+                      <Td className="text-muted">{recipient.attempts}</Td>
+                      <Td className="whitespace-nowrap text-muted">{formatDateTime(recipient.sent_at)}</Td>
+                      <Td className="max-w-xs text-xs text-red-600">
+                        {recipient.error_message
+                          ? `${recipient.error_code ? `[${recipient.error_code}] ` : ""}${recipient.error_message}`
+                          : "—"}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-xs text-muted">
+                  {formatNumber((page - 1) * PAGE_SIZE + 1)}–
+                  {formatNumber(Math.min(page * PAGE_SIZE, totalFiltered))} de{" "}
+                  {formatNumber(totalFiltered)}
+                </span>
+                {totalPages > 1 ? (
+                  <div className="flex items-center gap-2">
+                    <PageLink
+                      href={`${filterHref(filter)}&pagina=${page - 1}`}
+                      disabled={page <= 1}
+                      label="Anterior"
+                    />
+                    <span className="text-xs text-muted">
+                      {page} / {totalPages}
+                    </span>
+                    <PageLink
+                      href={`${filterHref(filter)}&pagina=${page + 1}`}
+                      disabled={page >= totalPages}
+                      label="Proxima"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </>
+          )}
         </Card>
 
         <div className="space-y-4">
@@ -160,6 +268,24 @@ export default async function BroadcastDetailPage({ params }: { params: Promise<
         </div>
       </div>
     </>
+  );
+}
+
+function PageLink({ href, disabled, label }: { href: string; disabled: boolean; label: string }) {
+  if (disabled) {
+    return (
+      <span className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted opacity-50">
+        {label}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={href}
+      className="rounded-lg border border-line px-2.5 py-1 text-xs text-ink transition-colors hover:bg-canvas"
+    >
+      {label}
+    </Link>
   );
 }
 

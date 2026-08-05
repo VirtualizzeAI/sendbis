@@ -88,6 +88,16 @@ evento sem App Secret cadastrado é rejeitado.
 Os telefones são normalizados para E.164 (`(11) 99999-9999` → `+5511999999999`, incluindo a correção
 do nono dígito em celulares brasileiros antigos). Inválidos e repetidos são descartados na criação.
 
+### Quem não recebeu
+
+No detalhe do disparo, a aba **Não enviados** lista os contatos cuja mensagem a Meta recusou, com o
+código e o motivo de cada falha. O botão **Baixar CSV** exporta a lista com uma coluna por variável
+do template — o arquivo pode ser reenviado direto no wizard de um novo disparo, sem cruzar planilhas
+à mão.
+
+Sem o webhook configurado, os status param em *Enviado* (a Meta aceitou a mensagem) ou *Falhou*.
+*Entregue* e *Lido* só aparecem se você cadastrar o webhook — veja a seção anterior.
+
 ## 5. Deploy na VPS
 
 Pré-requisitos: Docker e Docker Compose na VPS, e um domínio apontando para o IP dela.

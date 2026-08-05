@@ -38,3 +38,23 @@ export const RECIPIENT_STATUS_TONE: Record<RecipientStatus, BadgeTone> = {
   read: "success",
   failed: "danger",
 };
+
+/**
+ * Filtros da lista de destinatarios. Sao os mesmos usados pela tela e pela
+ * exportacao em CSV, por isso vivem aqui.
+ */
+export const RECIPIENT_FILTERS = {
+  todos: { label: "Todos", statuses: null },
+  falhas: { label: "Nao enviados", statuses: ["failed"] },
+  enviados: { label: "Enviados", statuses: ["sent", "delivered", "read"] },
+  fila: { label: "Na fila", statuses: ["pending", "sending"] },
+} as const satisfies Record<
+  string,
+  { label: string; statuses: readonly RecipientStatus[] | null }
+>;
+
+export type RecipientFilter = keyof typeof RECIPIENT_FILTERS;
+
+export function parseRecipientFilter(value: string | undefined): RecipientFilter {
+  return value && value in RECIPIENT_FILTERS ? (value as RecipientFilter) : "todos";
+}

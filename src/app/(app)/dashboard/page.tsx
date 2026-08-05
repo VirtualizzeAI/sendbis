@@ -14,7 +14,7 @@ import {
 import { requireSession } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { BroadcastStatus } from "@/lib/types";
-import { formatDateTime, formatNumber } from "@/lib/utils";
+import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 
 import { BROADCAST_STATUS_LABEL, BROADCAST_STATUS_TONE } from "../disparos/status";
 
@@ -27,7 +27,7 @@ export default async function DashboardPage() {
   const [{ data: stats }, { data: recent }] = await Promise.all([
     supabase
       .from("dashboard_stats")
-      .select("total_broadcasts, total_sent, total_delivered, total_recipients")
+      .select("total_broadcasts, total_sent, total_failed, total_recipients")
       .eq("organization_id", session.organization.id)
       .maybeSingle(),
     supabase
@@ -44,7 +44,7 @@ export default async function DashboardPage() {
   const totals = stats ?? {
     total_broadcasts: 0,
     total_sent: 0,
-    total_delivered: 0,
+    total_failed: 0,
     total_recipients: 0,
   };
 
@@ -63,7 +63,7 @@ export default async function DashboardPage() {
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Disparos realizados" value={totals.total_broadcasts} />
         <StatCard label="Total de envios" value={totals.total_sent} accent />
-        <StatCard label="Entregues" value={totals.total_delivered} />
+        <StatCard label="Nao enviados" value={totals.total_failed} danger />
         <StatCard label="Contatos na base" value={totals.total_recipients} />
       </div>
 
@@ -135,12 +135,25 @@ export default async function DashboardPage() {
   );
 }
 
-function StatCard({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
+function StatCard({
+  label,
+  value,
+  accent,
+  danger,
+}: {
+  label: string;
+  value: number;
+  accent?: boolean;
+  danger?: boolean;
+}) {
   return (
     <Card className="p-5">
       <p className="text-sm text-muted">{label}</p>
       <p
-        className={`mt-1 text-3xl font-semibold tabular-nums ${accent ? "text-brand-700" : "text-ink"}`}
+        className={cn(
+          "mt-1 text-3xl font-semibold tabular-nums",
+          accent ? "text-brand-700" : danger && value > 0 ? "text-red-600" : "text-ink",
+        )}
       >
         {formatNumber(value)}
       </p>

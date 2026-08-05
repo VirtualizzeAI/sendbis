@@ -96,9 +96,12 @@ export default async function BroadcastsPage() {
                           {formatNumber(broadcast.sent_count)}/{formatNumber(broadcast.total_recipients)}
                         </span>
                         {broadcast.failed_count > 0 ? (
-                          <span className="text-xs text-red-600">
-                            {formatNumber(broadcast.failed_count)} falha(s)
-                          </span>
+                          <Link
+                            href={`/disparos/${broadcast.id}?status=falhas`}
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            {formatNumber(broadcast.failed_count)} nao enviado(s)
+                          </Link>
                         ) : null}
                       </div>
                       <div className="mt-1.5">

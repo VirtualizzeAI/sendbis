@@ -93,8 +93,19 @@ export function LiveProgress({
       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Base" value={counters.total} />
         <Stat label="Enviados" value={counters.sent} />
-        <Stat label="Entregues" value={counters.delivered} />
-        <Stat label="Falhas" value={counters.failed} tone={counters.failed > 0 ? "danger" : undefined} />
+        {/* Entregue/lido so existe com o webhook da Meta ligado. Sem ele o
+            numero ficaria eternamente zerado e pareceria defeito, entao o
+            card mostra a fila ate chegar a primeira confirmacao. */}
+        {counters.delivered > 0 ? (
+          <Stat label="Entregues" value={counters.delivered} />
+        ) : (
+          <Stat label="Na fila" value={pending} />
+        )}
+        <Stat
+          label="Nao enviados"
+          value={counters.failed}
+          tone={counters.failed > 0 ? "danger" : undefined}
+        />
       </dl>
 
       {isActive ? (
